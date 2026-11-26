@@ -14,7 +14,8 @@ import { recordsStatusComments } from "@/lib/statusComments";
 import RawTextModal from "./RawTextModal";
 import Modal from "./Modal";
 import type { DateField } from "./TaskCard";
-import { buildTaskCopyText, getSeoulDateParts, getTaskPeriodDate, matchesTaskPeriod, type TableDateBasis, type TablePeriodMode, type TaskCopyFormat } from "@/lib/taskTableCopy";
+import { buildTaskCopyText, getSeoulDateParts, getTaskPeriodDate, type TableDateBasis, type TablePeriodMode, type TaskCopyFormat } from "@/lib/taskTableCopy";
+import { matchesTaskTableView, restoreTaskTableStatus, type TaskTableStatusFilter } from "@/lib/taskTableFilters";
 import { getTaskWorkCategory } from "@/lib/workCategories";
 import { compareCompletedNewest } from "@/lib/taskCompletionSort";
 import ProductionTypeEditor from "./ProductionTypeEditor";
@@ -62,7 +63,7 @@ type QuarterFilter = "all" | "current" | number;
 
 interface TableFilters {
   query: string;
-  status: TaskStatus | "all";
+  status: TaskTableStatusFilter;
   year: YearFilter;
   month: MonthFilter;
   groupBy: GroupKey;
@@ -119,7 +120,8 @@ const COL_WIDTHS_KEY = "taskTable.colWidths";
 const COLUMN_ORDER_KEY = "taskTable.columnOrder";
 const SORT_KEY_KEY = "taskTable.sortKey";
 const SORT_DIR_KEY = "taskTable.sortDir";
-const FILTERS_KEY = "taskTable.filters.v2";
+const FILTERS_KEY = "taskTable.filters.v3";
+const LEGACY_FILTERS_KEY = "taskTable.filters.v2";
 const COPY_FORMAT_KEY = "taskTable.copyFormat";
 const INLINE_COLUMNS_VERSION_KEY = "taskTable.inlineColumns.v1";
 const NEW_INLINE_COLUMNS: ColumnKey[] = ["endDate", "reviewDate", "workHours", "memo", "referenceMemo", "outputLocation"];
@@ -169,14 +171,15 @@ const GROUP_OPTIONS: Array<{ value: GroupKey; label: string }> = [
   { value: "brand", label: "브랜드별" },
 ];
 
-const STATUS_FILTER_OPTIONS: Array<{ value: TaskStatus | "all"; label: string }> = [
+const STATUS_FILTER_OPTIONS: Array<{ value: TaskTableStatusFilter; label: string }> = [
+  { value: "active", label: "대기·진행" },
   { value: "all", label: "전체" },
   ...STATUS_ORDER.map((s) => ({ value: s, label: STATUS_LABELS[s] })),
 ];
 
 function loadTableFilters(): TableFilters {
-  const saved = loadJSON<Partial<TableFilters>>(FILTERS_KEY, {});
-  const validStatus = STATUS_FILTER_OPTIONS.some((option) => option.value === saved.status);
+  const current = loadJSON<Partial<TableFilters> | null>(FILTERS_KEY, null);
+  const saved = current ?? loadJSON<Partial<TableFilters>>(LEGACY_FILTERS_KEY, {});
   const validGroup = GROUP_OPTIONS.some((option) => option.value === saved.groupBy);
   const validYear =
     saved.year === "all" || saved.year === "current" || (typeof saved.year === "number" && Number.isInteger(saved.year));
@@ -189,7 +192,7 @@ function loadTableFilters(): TableFilters {
 
   return {
     query: typeof saved.query === "string" ? saved.query : "",
-    status: validStatus ? saved.status! : "all",
+    status: restoreTaskTableStatus(saved.status, current === null),
     year: validYear ? saved.year! : "current",
     month: validMonth ? saved.month! : "current",
     groupBy: validGroup ? saved.groupBy! : "department",
@@ -391,7 +394,7 @@ export default function TaskTable({
   }, []);
   const [initialFilters] = useState(loadTableFilters);
   const [query, setQuery] = useState(initialFilters.query);
-  const [statusFilter, setStatusFilter] = useState<TaskStatus | "all">(initialFilters.status);
+  const [statusFilter, setStatusFilter] = useState<TaskTableStatusFilter>(initialFilters.status);
   const [yearFilter, setYearFilter] = useState<YearFilter>(initialFilters.year);
   const [monthFilter, setMonthFilter] = useState<MonthFilter>(initialFilters.month);
   const [periodMode, setPeriodMode] = useState<TablePeriodMode>(initialFilters.periodMode);
@@ -559,8 +562,7 @@ export default function TaskTable({
   const rows = useMemo(() => {
     const q = query.trim().toLowerCase();
     const filtered = tasks.filter((t) => {
-      if (statusFilter !== "all" && t.status !== statusFilter) return false;
-      if (!matchesTaskPeriod(t, { basis: dateBasis, mode: periodMode, year: effectiveYear, month: effectiveMonth, quarter: effectiveQuarter })) return false;
+      if (!matchesTaskTableView(t, statusFilter, { basis: dateBasis, mode: periodMode, year: effectiveYear, month: effectiveMonth, quarter: effectiveQuarter })) return false;
       if (assigneeFilter !== "all" && baseName(t.assignee) !== assigneeFilter) return false;
       if (projectFilter !== "all" && (projectFilter === "none" ? t.projectId !== null : t.projectId !== projectFilter)) return false;
       if (!q) return true;
@@ -625,14 +627,16 @@ export default function TaskTable({
             className="text-sm outline-none w-full placeholder:text-neutral-400"
           />
         </div>
-        <div className="flex gap-1.5">
+        <div className="flex flex-wrap gap-1.5">
           {STATUS_FILTER_OPTIONS.map((opt) => (
             <button
               key={opt.value}
               onClick={() => {
                 setStatusFilter(opt.value);
                 if (opt.value === "done") { setSortKey("endDate"); setSortDir(-1); setDateBasis("completedAt"); setGroupBy("none"); }
+                else if (opt.value !== "all" && dateBasis === "completedAt") setDateBasis("startDate");
               }}
+              aria-pressed={statusFilter === opt.value}
               title={opt.value === "done" ? "최근 완료순으로 보기" : undefined}
               className={`text-xs px-2.5 py-1.5 rounded-full border font-medium ${
                 statusFilter === opt.value
@@ -645,6 +649,7 @@ export default function TaskTable({
           ))}
         </div>
 
+        {statusFilter === "active" ? <span className="text-xs text-neutral-600">전체 기간의 대기·진행 업무를 표시합니다.</span> : <>
         <select
           aria-label="조회 연도"
           value={yearFilter}
@@ -691,6 +696,7 @@ export default function TaskTable({
         <select aria-label="조회 날짜 기준" value={dateBasis} onChange={(event) => setDateBasis(event.target.value as TableDateBasis)} className="text-xs border border-neutral-300 rounded-lg px-2 py-1.5 text-neutral-600">
           {DATE_BASIS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
+        </>}
       </div>
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <select aria-label="담당자 필터" value={assigneeFilter} onChange={(event) => setAssigneeFilter(event.target.value)} className="text-xs border border-neutral-300 rounded-lg px-2 py-1.5 text-neutral-600">

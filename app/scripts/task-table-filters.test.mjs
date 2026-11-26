@@ -52,6 +52,17 @@ test("active work stays visible across month/year changes and completion-date fi
   }
 });
 
+test("waiting-only view includes every waiting task regardless of missing or out-of-period dates", () => {
+  for (const basis of ["startDate", "requestDate", "completedAt"]) {
+    for (const mode of ["month", "quarter"]) {
+      const selectedPeriod = { ...period, basis, mode, year: 2027, month: 1, quarter: 1 };
+      assert.deepEqual(tasks.filter(task => matchesTaskTableView(task, "planned", selectedPeriod)).map(task => task.id),
+        tasks.slice(0, 4).map(task => task.id));
+    }
+  }
+  assert.equal(matchesTaskTableView({ ...base, startDate: "2025-01-01" }, "planned", period), true);
+});
+
 test("historical views retain explicit status and date filters", () => {
   assert.equal(matchesTaskTableView(base, "all", period), false);
   assert.equal(matchesTaskTableView(base, "planned", { ...period, year: "all", month: "all" }), true);

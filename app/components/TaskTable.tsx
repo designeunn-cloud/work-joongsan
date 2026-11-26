@@ -649,7 +649,7 @@ export default function TaskTable({
           ))}
         </div>
 
-        {statusFilter === "active" ? <span className="text-xs text-neutral-600">전체 기간의 대기·진행 업무를 표시합니다.</span> : <>
+        {statusFilter === "active" || statusFilter === "planned" ? <span className="text-xs text-neutral-600">전체 기간의 {statusFilter === "planned" ? "대기" : "대기·진행"} 업무를 표시합니다.</span> : <>
         <select
           aria-label="조회 연도"
           value={yearFilter}

@@ -18,7 +18,8 @@ export function matchesTaskTableView(
 ) {
   // Match the Kanban work column regardless of missing dates or month boundaries.
   if (status === "active") return task.status === "planned" || task.status === "in_progress";
-  // Waiting tasks have no start date; selecting them must still show the whole queue.
-  if (status === "planned") return task.status === "planned";
-  return (status === "all" || task.status === status) && matchesTaskPeriod(task, period);
+  if (status !== "all" && task.status !== status) return false;
+  // Open queues stay visible in every status view, including All after Done.
+  // Period filters restrict completed history only.
+  return task.status !== "done" || matchesTaskPeriod(task, period);
 }

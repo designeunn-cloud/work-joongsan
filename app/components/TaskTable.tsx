@@ -649,7 +649,7 @@ export default function TaskTable({
           ))}
         </div>
 
-        {statusFilter === "active" || statusFilter === "planned" ? <span className="text-xs text-neutral-600">전체 기간의 {statusFilter === "planned" ? "대기" : "대기·진행"} 업무를 표시합니다.</span> : <>
+        {statusFilter !== "all" && statusFilter !== "done" ? <span className="text-xs text-neutral-600">전체 기간의 {statusFilter === "active" ? "대기·진행" : STATUS_LABELS[statusFilter]} 업무를 표시합니다.</span> : <>
         <select
           aria-label="조회 연도"
           value={yearFilter}
@@ -696,6 +696,7 @@ export default function TaskTable({
         <select aria-label="조회 날짜 기준" value={dateBasis} onChange={(event) => setDateBasis(event.target.value as TableDateBasis)} className="text-xs border border-neutral-300 rounded-lg px-2 py-1.5 text-neutral-600">
           {DATE_BASIS_OPTIONS.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
+        {statusFilter === "all" && <span className="text-xs text-neutral-600">기간 조건은 완료 업무에만 적용됩니다.</span>}
         </>}
       </div>
       <div className="flex flex-wrap items-center gap-2 mb-3">

@@ -63,11 +63,38 @@ test("waiting-only view includes every waiting task regardless of missing or out
   assert.equal(matchesTaskTableView({ ...base, startDate: "2025-01-01" }, "planned", period), true);
 });
 
-test("historical views retain explicit status and date filters", () => {
-  assert.equal(matchesTaskTableView(base, "all", period), false);
+test("all view retains every open task under any period or date basis", () => {
+  const open = tasks.filter(task => task.status !== "done");
+  const oldOngoing = { ...base, id: "old-ongoing", status: "in_progress", startDate: "2025-01-01" };
+  const candidates = [...tasks, oldOngoing];
+  for (const basis of ["startDate", "requestDate", "completedAt"]) {
+    for (const mode of ["month", "quarter"]) {
+      const outsidePeriod = { ...period, basis, mode, year: 2027, month: 1, quarter: 1 };
+      assert.deepEqual(candidates.filter(task => matchesTaskTableView(task, "all", outsidePeriod)).map(task => task.id),
+        [...open, oldOngoing].map(task => task.id));
+    }
+  }
+  assert.deepEqual(tasks.filter(task => matchesTaskTableView(task, "all", period)).map(task => task.id), tasks.map(task => task.id));
+  const completedPeriod = { ...period, basis: "completedAt" };
+  assert.deepEqual(tasks.filter(task => matchesTaskTableView(task, "all", completedPeriod)).map(task => task.id), tasks.map(task => task.id));
+});
+
+test("individual open-status queues ignore periods without showing other statuses", () => {
+  for (const status of ["planned", "in_progress", "submitted", "review"]) {
+    for (const basis of ["startDate", "requestDate", "completedAt"]) {
+      const outsidePeriod = { ...period, basis, year: 2027, month: 1 };
+      assert.deepEqual(tasks.filter(task => matchesTaskTableView(task, status, outsidePeriod)).map(task => task.id),
+        tasks.filter(task => task.status === status).map(task => task.id));
+    }
+  }
+});
+
+test("completed history retains explicit status and date filters", () => {
   assert.equal(matchesTaskTableView(base, "planned", { ...period, year: "all", month: "all" }), true);
   assert.equal(matchesTaskTableView(tasks[4], "in_progress", period), true);
-  assert.equal(matchesTaskTableView(tasks[4], "in_progress", { ...period, month: 10 }), false);
+  assert.equal(matchesTaskTableView(tasks[6], "all", { ...period, month: 10 }), false);
+  assert.equal(matchesTaskTableView(tasks[6], "all", { ...period, basis: "completedAt", month: 10 }), false);
+  assert.equal(matchesTaskTableView(tasks[6], "done", { ...period, basis: "completedAt", month: 10 }), false);
   assert.equal(matchesTaskTableView(tasks[6], "done", { ...period, basis: "completedAt" }), true);
   assert.equal(matchesTaskTableView(tasks[4], "done", { ...period, basis: "completedAt" }), false);
   assert.equal(matchesTaskTableView(base, "done", { ...period, basis: "completedAt" }), false);

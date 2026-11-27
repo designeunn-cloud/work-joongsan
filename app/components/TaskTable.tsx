@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { STATUS_ORDER, STATUS_LABELS, type TaskStatus } from "@/lib/statusConfig";
+import { STATUS_ORDER, STATUS_LABELS, STATUS_COLORS, type TaskStatus } from "@/lib/statusConfig";
 import type { MasterData, Task } from "@/lib/clientTypes";
 import { daysLate } from "@/lib/bucketTasks";
 import { baseName } from "@/lib/ruleBasedInterpret";
@@ -821,10 +821,10 @@ export default function TaskTable({
           {groups.map((group) => (
             <tbody key={group.key}>
               {group.label !== null && (
-                <tr className="bg-neutral-50/70">
-                  <td colSpan={visibleColumns.length} className="px-3 py-1.5 text-xs font-semibold text-neutral-600 border-b border-neutral-200">
-                    {group.label} <span className="text-neutral-400 font-normal">{group.rows.length}건</span>
-                    {groupBy === "status" && group.key === "done" && <span className="ml-2 font-normal text-neutral-500">최근 완료순</span>}
+                <tr className={groupBy === "status" ? STATUS_COLORS[group.key as TaskStatus].bg : "bg-neutral-50/70"}>
+                  <td colSpan={visibleColumns.length} className={`px-3 py-1.5 text-xs font-semibold border-b ${groupBy === "status" ? `${STATUS_COLORS[group.key as TaskStatus].text} ${STATUS_COLORS[group.key as TaskStatus].border}` : "text-neutral-600 border-neutral-200"}`}>
+                    {group.label} <span className={`font-normal ${groupBy === "status" ? "" : "text-neutral-400"}`}>{group.rows.length}건</span>
+                    {groupBy === "status" && group.key === "done" && <span className="ml-2 font-normal">최근 완료순</span>}
                   </td>
                 </tr>
               )}
@@ -945,7 +945,7 @@ function TaskTableRow({
       <DateEditor
         label={{ startDate: "시작일", plannedEndDate: "예정 종료일", endDate: "종료일", reviewDate: "검토일", requestDate: "요청일", dueDate: "요청일" }[field]}
         hideLabel
-        displayMode={["requestDate", "dueDate", "reviewDate", "endDate"].includes(field) ? "offset" : "absolute"}
+        displayMode={["startDate", "requestDate", "dueDate", "reviewDate", "endDate"].includes(field) ? "offset" : "absolute"}
         portal
         className={`min-h-8 whitespace-nowrap py-1 ${!valueISO || emphasize ? "!text-red-700" : "!text-neutral-600"}`}
         valueISO={valueISO}
